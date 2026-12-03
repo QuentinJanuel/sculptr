@@ -2,6 +2,7 @@
 // Unstyled on purpose: it makes a panel usable without any particular host, and is the proof that a
 // panel is a declaration rather than a description of somebody's components.
 import {
+  uiImageSource,
   uiResolve,
   type ModUiPatch,
   type ModUiState,
@@ -199,6 +200,22 @@ class Mod {
           bar.value = Math.min(1, Math.max(0, this.#read(node.value, 0)));
         });
         return this.#labelled(node, bar);
+      }
+      case "image": {
+        const img = this.#doc.createElement("img");
+        img.dataset.size = node.size ?? "icon";
+        img.style.height = { icon: "1.25em", small: "2.5em", medium: "5em" }[node.size ?? "icon"];
+        img.referrerPolicy = "no-referrer";
+        // A picture that does not load, or that this host will not load, takes no room at all.
+        img.addEventListener("error", () => (img.hidden = true));
+        this.#live(img, node, () => {
+          const src = uiImageSource(this.#read(node.src, ""));
+          img.alt = this.#read(node.alt, "");
+          img.hidden = src === null;
+          if (src === null) img.removeAttribute("src");
+          else img.src = src;
+        });
+        return img;
       }
       case "button": {
         const el = this.#doc.createElement("button");

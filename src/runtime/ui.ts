@@ -31,6 +31,7 @@ import type {
   UiTone,
   UiVariant,
   UiAlign,
+  UiImageSize,
   UiGap,
 } from "../ui.js";
 import type { ModSettings } from "../contract.js";
@@ -139,6 +140,14 @@ export interface UiKeybindOptions {
   disabled?: Bindable<boolean>;
 }
 
+export interface UiImageOptions {
+  /** An https URL, a `data:image/` URL, or http on this machine; the host loads nothing else. */
+  src: Bindable<string>;
+  /** Said by a screen reader, and shown when the picture does not load. */
+  alt: Bindable<string>;
+  size?: UiImageSize;
+}
+
 export interface UiEachOptions<T> {
   /**
    * Stable identity for one item.
@@ -163,6 +172,7 @@ export interface UiBuilder {
   separator(): Spec;
   spacer(): Spec;
   progress(value: Bindable<number>, options?: { label?: Bindable<string> }): Spec;
+  image(options: UiImageOptions): Spec;
   button(options: UiButtonOptions): Spec;
   toggle(options: UiToggleOptions): Spec;
   input(options: UiInputOptions): Spec;
@@ -204,6 +214,7 @@ export const builder: UiBuilder = {
   separator: () => element("separator", {}),
   spacer: () => element("spacer", {}),
   progress: (value, options) => element("progress", { value, ...options }),
+  image: (options) => element("image", { ...options }),
   button: (options) => element("button", { ...options }),
   toggle: (options) => element("toggle", { ...options }),
   input: (options) => element("input", { ...options }),
