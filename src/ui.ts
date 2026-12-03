@@ -163,6 +163,45 @@ export interface UiSpacerNode extends UiNodeBase {
   readonly kind: "spacer";
 }
 
+/** How big an image is, by role rather than by measurement: the host picks the pixels. */
+export type UiImageSize = "icon" | "small" | "medium";
+
+/**
+ * A picture: an attack's icon beside its name, a portrait.
+ *
+ * `src` is a URL the *host* decides whether to load -- see `uiImageSource`. `alt` is required: it is
+ * what a screen reader says, and what the host shows instead when the picture does not load.
+ */
+export interface UiImageNode extends UiNodeBase {
+  readonly kind: "image";
+  readonly src: UiBound<string>;
+  readonly alt: UiBound<string>;
+  /** Defaults to `"icon"`, the size of a line of text. */
+  readonly size?: UiImageSize;
+}
+
+/**
+ * The URL a host may load for an image's `src`, or `null` for one it must not.
+ *
+ * https or a `data:image/` URL (a mod's own bundled picture), plus plain http to this machine for
+ * a mod's dev server. Nothing relative, since it would resolve against the host's own
+ * pages, and never a scheme that runs anything. An `<img>` runs no script even for SVG, so this is
+ * about what the panel reaches out to, not about code.
+ */
+export function uiImageSource(src: string): string | null {
+  let url: URL;
+  try {
+    url = new URL(src);
+  } catch {
+    return null;
+  }
+  const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  if (url.protocol === "https:") return url.href;
+  if (url.protocol === "http:" && local) return url.href;
+  if (url.protocol === "data:" && /^data:image\//iu.test(src)) return src;
+  return null;
+}
+
 export interface UiProgressNode extends UiNodeBase {
   readonly kind: "progress";
   /** 0..1, clamped by the host. */
@@ -263,6 +302,7 @@ export type UiNode =
   | UiSeparatorNode
   | UiSpacerNode
   | UiProgressNode
+  | UiImageNode
   | UiButtonNode
   | UiToggleNode
   | UiInputNode

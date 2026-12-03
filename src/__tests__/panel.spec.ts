@@ -3,7 +3,7 @@
 import { describe, expect, it, vi } from "vitest";
 import { renderPanels, type PanelHost } from "../panel.js";
 import { ModHost, noFiles, type ModApi } from "../runtime/index.js";
-import type { UiNode } from "../ui.js";
+import { uiImageSource, type UiNode } from "../ui.js";
 
 /** Patches leave on a microtask. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -130,5 +130,48 @@ describe("renderPanels", () => {
       "[unsupported panel node: hologram]",
     );
     expect(container.textContent).toContain("still here");
+  });
+
+  it("shows an image only from a source the host allows, and hides one that fails", async () => {
+    let src: { value: string } | undefined;
+    const container = render((api) => {
+      const s = (src = api.ui.state("https://example.com/a.png"));
+      api.ui.panel({ title: "Pics" }, (ui) => [ui.image({ src: s, alt: "Apple", size: "small" })]);
+    });
+    const img = container.querySelector("img")!;
+    expect(img.src).toBe("https://example.com/a.png");
+    expect(img.alt).toBe("Apple");
+    expect(img.dataset.size).toBe("small");
+    expect(img.hidden).toBe(false);
+
+    src!.value = "javascript:alert(1)";
+    await settle();
+    expect(img.hidden).toBe(true);
+    expect(img.hasAttribute("src")).toBe(false);
+
+    src!.value = "http://localhost:8083/b.png";
+    await settle();
+    expect(img.hidden).toBe(false);
+    img.dispatchEvent(new Event("error"));
+    expect(img.hidden).toBe(true);
+  });
+});
+
+describe("uiImageSource", () => {
+  it("allows https, data images and this machine's http, and nothing else", () => {
+    expect(uiImageSource("https://cdn.example/x.png")).toBe("https://cdn.example/x.png");
+    expect(uiImageSource("data:image/png;base64,AAAA")).toBe("data:image/png;base64,AAAA");
+    expect(uiImageSource("http://127.0.0.1:8083/x.png")).toBe("http://127.0.0.1:8083/x.png");
+    for (const bad of [
+      "http://example.com/x.png",
+      "data:text/html,<script>1</script>",
+      "javascript:alert(1)",
+      "blob:https://example.com/1",
+      "/api/me",
+      "icons/x.png",
+      "",
+    ]) {
+      expect(uiImageSource(bad), bad).toBeNull();
+    }
   });
 });
