@@ -4,7 +4,8 @@
 // for a GameMaker 8 executable, gms-lib for a Studio data.win. No emulator is involved at any point.
 // The backends are loaded on first use, by URL relative to this module, so the same built file runs
 // in Node and in a browser worker. See LICENSING.md for what linking both means.
-import type { Resource } from "./resources.js";
+import { objectResources, type Resource } from "./resources.js";
+import { parseGameCode, walk, type At } from "./game-code.js";
 import { loadGm8 } from "./gm8.js";
 import { loadGms } from "./gms.js";
 
@@ -32,6 +33,58 @@ export class UnsupportedFormat extends Error {
 /** A backend refused the game or the resources: a name clash, an insertion it cannot place. */
 export class PatchFailed extends Error {
   override name = "PatchFailed";
+}
+
+/**
+ * A game that deactivates instances (a camera keeping only what is on screen, a pause screen) takes
+ * the mods' objects with it, and a deactivated mod neither sends nor hears anything. So each of the
+ * game's deactivations is followed by `mod_keep`, which activates every mod object again -- by
+ * object, never `instance_activate_all`, which would undo the game's own. Deactivating one of the
+ * game's objects by name cannot reach a mod's, so that call is left be. Its insertions lead, so a
+ * mod's own insertion after the same call already runs with everything active.
+ */
+function keepActive(
+  format: Format,
+  backend: Backend,
+  bytes: Uint8Array,
+  resources: readonly Resource[],
+): readonly Resource[] {
+  const objects = objectResources(resources).map((object) => object.name);
+  if (objects.length === 0) return resources;
+  // Both backends install their channel as an object of their own.
+  objects.push("mod_channel");
+  const code = parseGameCode(backend.gameCode(bytes));
+  const sites = [...code.scripts, ...code.events, ...code.rooms].flatMap(({ body }) =>
+    [...walk(body)].flatMap((stmt): At[] =>
+      stmt.k === "call" &&
+      stmt.at !== undefined &&
+      stmt.call.name.startsWith("instance_deactivate_") &&
+      !(stmt.call.name === "instance_deactivate_object" && stmt.call.args[0]?.k === "asset")
+        ? [stmt.at]
+        : [],
+    ),
+  );
+  if (sites.length === 0) return resources;
+  return [
+    {
+      kind: "script",
+      name: "mod_keep",
+      // gms-lib compiles scripts before it creates the mods' objects, so there a bare name would
+      // compile as a variable; GameMaker 8 compiles at run time and has no asset_get_index.
+      source: objects
+        .map(
+          (o) => `instance_activate_object(${format === "gms" ? `asset_get_index("${o}")` : o});`,
+        )
+        .join("\n"),
+    },
+    ...sites.map((at) => ({
+      kind: "insert" as const,
+      at,
+      place: "after" as const,
+      call: "mod_keep",
+    })),
+    ...resources,
+  ];
 }
 
 /** A modder over the given backends. The exports below are this over the real ones. */
@@ -67,7 +120,7 @@ export function modder(loaders: Record<Format, () => Promise<Backend>>) {
     prepare: (format: Format): Promise<void> => backend(format).then(() => {}),
     gameCode: (format: Format, bytes: Uint8Array) => run(format, (b) => b.gameCode(bytes)),
     patch: (format: Format, bytes: Uint8Array, resources: readonly Resource[]) =>
-      run(format, (b) => b.patch(bytes, resources)),
+      run(format, (b) => b.patch(bytes, keepActive(format, b, bytes, resources))),
   };
 }
 

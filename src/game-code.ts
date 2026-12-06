@@ -41,8 +41,12 @@
  * controller object with a line of creation code is how these games have always configured a room,
  * so a whole class of behaviour lives here and nowhere else. Same reasoning as v2 and v3 for the
  * bump.
+ *
+ * **v5 changed no shape: GameMaker Studio filled in `events` and `rooms`.** Its backend had emitted
+ * both empty, which a mod reads as "nothing to find here". A format 4 cache of a Studio game still
+ * says that, so it must not be served as current.
  */
-export const GAME_CODE_FORMAT = 4;
+export const GAME_CODE_FORMAT = 5;
 
 /** Everything about the game a mod can read. Only what mods need so far. */
 export interface GameCode {
