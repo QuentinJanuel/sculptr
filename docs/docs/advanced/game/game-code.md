@@ -11,7 +11,7 @@ collapses into `{ "k": "unknown" }`. To run the game's code, hook or insert arou
 
 | Field     | What it holds                                                                                                                                         |
 | --------- | ----------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `format`  | `4`. A loader refuses any other.                                                                                                                      |
+| `format`  | `5`. A loader refuses any other.                                                                                                                      |
 | `scripts` | `{ name, body }` per script.                                                                                                                          |
 | `objects` | `{ name, events }`, with only the six events a mod object can carry.                                                                                  |
 | `events`  | Every event every object declares, as `{ name, body }`, named `<object>.<event>` in the engine's own words (`world.KeyPress_82`).                     |
@@ -19,7 +19,7 @@ collapses into `{ "k": "unknown" }`. To run the game's code, hook or insert arou
 | `sounds`  | `{ name, exclusive }`. `exclusive` is true for a GameMaker 8 sound played through the single music slot, which stops whatever else was playing there. |
 
 `events` and `rooms` are empty on a backend that cannot address them, which is not the same as a
-game with none.
+game with none. On GameMaker Studio 2.3 and later no statement carries an `at` yet.
 
 ## Statements and expressions
 
