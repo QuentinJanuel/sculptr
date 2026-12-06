@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Resource } from "../resources.js";
-import type { At } from "../game-code.js";
+import { emptyGameCode, type At } from "../game-code.js";
 import { modder, PatchFailed, UnsupportedFormat, type Backend, type Format } from "../index.js";
 import { gmsBackend, type GmsEntry } from "../gms.js";
 import { gm8Backend } from "../gm8.js";
@@ -40,6 +40,62 @@ describe("modder", () => {
       new PatchFailed("object o_mod clashes with the game's own"),
     );
     await expect(gameCode("gms", bytes)).rejects.toThrow(new PatchFailed("not a data.win"));
+  });
+
+  it("activates the mod objects again after each of the game's deactivations", async () => {
+    const call = (name: string, args: unknown[], at?: string) => ({
+      k: "call",
+      at,
+      call: { k: "call", kind: "builtin", name, args },
+    });
+    const code = {
+      ...emptyGameCode(),
+      scripts: [
+        {
+          name: "pause",
+          body: [
+            call("instance_deactivate_all", [{ k: "number", value: 1 }], "pause#s,0,1"),
+            call(
+              "instance_deactivate_object",
+              [{ k: "asset", kind: "object", name: "player" }],
+              "pause#s,2,3",
+            ),
+            {
+              k: "with",
+              target: { k: "unknown" },
+              body: [call("instance_deactivate_region", [], "pause#s,4,5")],
+            },
+            call("instance_deactivate_all", []),
+          ],
+        },
+      ],
+    };
+    const got: (readonly Resource[])[] = [];
+    const { patch } = modder({
+      gm8: async () =>
+        fake({ gameCode: () => JSON.stringify(code), patch: (b, r) => (got.push(r), b) }),
+      gms: async () => fake(),
+    });
+    const mine: Resource = { kind: "insert", at: "pause#s,0,1" as At, place: "after", call: "c" };
+    await patch("gm8", bytes, [...resources, mine]);
+    expect(got[0]).toEqual([
+      {
+        kind: "script",
+        name: "mod_keep",
+        source: "instance_activate_object(o);\ninstance_activate_object(mod_channel);",
+      },
+      { kind: "insert", at: "pause#s,0,1", place: "after", call: "mod_keep" },
+      { kind: "insert", at: "pause#s,4,5", place: "after", call: "mod_keep" },
+      ...resources,
+      mine,
+    ]);
+    // Nothing to keep alive, nothing added.
+    await patch(
+      "gm8",
+      bytes,
+      resources.filter((r) => r.kind !== "object"),
+    );
+    expect(got[1]).toHaveLength(resources.length - 1);
   });
 
   it("loads each backend once, and again after a failed load", async () => {

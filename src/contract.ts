@@ -575,8 +575,10 @@ export function modBuildStamp(mod: ModBuildInput): string | null {
  * 4: emulated games carry the channel too, as GML over a loopback socket, so an emulated
  *    game patched under 3 calls builtins its emulator no longer has. Native trees re-patch once
  *    as well, into the same bytes they already had.
+ * 5: every mod object is activated again after each of the game's `instance_deactivate_*` calls
+ *    (`mod_keep`), so a tree patched under 4 loses its mods wherever the game deactivates.
  */
-export const LOADER_ABI = 4;
+export const LOADER_ABI = 5;
 
 export function modBuildKey(
   mods: readonly ModBuildInput[],

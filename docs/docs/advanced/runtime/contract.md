@@ -64,7 +64,7 @@ mod's `ds_list` of incoming messages.
 whenever any mod declares a resource. It creates every mailbox and, in Begin Step, drains the
 engine's queue into them. See [the channel](../game/channel.md).
 
-`LOADER_ABI` (4) is the revision of the launch protocol a patched game speaks. `modBuildKey()`
+`LOADER_ABI` (5) is the revision of the launch protocol a patched game speaks. `modBuildKey()`
 fingerprints what the enabled mods bake into a game, together with the runtime object and
 `LOADER_ABI`, or is `null` when they bake nothing: a host compares it to decide whether a patched
 game is out of date.
