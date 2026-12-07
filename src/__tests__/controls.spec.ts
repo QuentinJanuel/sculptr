@@ -14,6 +14,7 @@ import {
   controlsAreDefault,
   defaultControls,
   isPadBinding,
+  MAX_CUSTOM_CONTROLS,
   padAxisCode,
   padButtonCode,
   parseControls,
@@ -123,6 +124,57 @@ describe("parseControls", () => {
     expect(parseControls({ ...defaultControls(), cancel: ["BrowserFavorites"] })?.cancel).toEqual([
       "BrowserFavorites",
     ]);
+  });
+
+  it("reads a blob without custom actions as it always did, and leaves the field absent", () => {
+    const old = { ...defaultControls(), confirm: ["Space"] };
+    const parsed = parseControls(old)!;
+    expect(parsed).toEqual(old);
+    expect("custom" in parsed).toBe(false);
+  });
+
+  it("round-trips custom actions, an empty list included", () => {
+    const stored: ModControls = {
+      ...defaultControls(),
+      custom: [
+        { key: "KeyX", bindings: ["KeyC", "PadButton2"] },
+        { key: "Space", bindings: [] },
+      ],
+    };
+    expect(parseControls(JSON.parse(JSON.stringify(stored)))).toEqual(stored);
+    expect(parseControls({ ...defaultControls(), custom: [] })?.custom).toEqual([]);
+  });
+
+  it("refuses custom actions it cannot trust", () => {
+    const withCustom = (custom: unknown) => parseControls({ ...defaultControls(), custom });
+    const many = Array.from({ length: MAX_CUSTOM_CONTROLS + 1 }, (_, i) => ({
+      key: `F${i + 1}`,
+      bindings: [],
+    }));
+    expect(withCustom(many)).toBeNull();
+    expect(withCustom(many.slice(0, MAX_CUSTOM_CONTROLS))).not.toBeNull();
+    expect(withCustom("KeyX")).toBeNull();
+    expect(withCustom([null])).toBeNull();
+    expect(withCustom([{ key: "Key X", bindings: [] }])).toBeNull();
+    expect(withCustom([{ key: "PadButton0", bindings: [] }])).toBeNull();
+    expect(withCustom([{ key: "KeyX" }])).toBeNull();
+    expect(withCustom([{ key: "KeyX", bindings: ["KeyC", "KeyC"] }])).toBeNull();
+    expect(withCustom([{ key: "KeyX", bindings: [], extra: 1 }])).toBeNull();
+    // A game key a built-in already names, or another custom action's.
+    expect(withCustom([{ key: "KeyZ", bindings: [] }])).toBeNull();
+    expect(
+      withCustom([
+        { key: "KeyX", bindings: [] },
+        { key: "KeyX", bindings: ["KeyC"] },
+      ]),
+    ).toBeNull();
+  });
+
+  it("counts custom actions as a change from the defaults", () => {
+    expect(controlsAreDefault({ ...defaultControls(), custom: [] })).toBe(true);
+    expect(
+      controlsAreDefault({ ...defaultControls(), custom: [{ key: "KeyX", bindings: [] }] }),
+    ).toBe(false);
   });
 
   it("copies the lists, so the caller cannot reach back into what it passed", () => {
