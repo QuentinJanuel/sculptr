@@ -142,8 +142,32 @@ export const CANONICAL_CONTROL_KEYS: Readonly<Record<ControlAction, string>> = {
  *
  * Order is the player's. Nothing reads it today -- any bound key triggers the action -- but it is
  * what a "primary binding" badge would show, so it is preserved rather than sorted.
+ *
+ * `custom` holds the actions the player added for a game that reads keys beyond the seven: absent
+ * when there are none, so a blob without any reads exactly as it did before the field existed.
  */
-export type ModControls = Readonly<Record<ControlAction, readonly string[]>>;
+export type ModControls = Readonly<Record<ControlAction, readonly string[]>> & {
+  readonly custom?: readonly CustomControl[];
+};
+
+/**
+ * An action the player added: `key` is the key the game reads (a `KeyboardEvent.code`, the same
+ * role `CANONICAL_CONTROL_KEYS` plays for the built-in seven), `bindings` the physical keys that
+ * press it. Empty bindings means the player has not moved it, so the game's key is left alone.
+ */
+export interface CustomControl {
+  readonly key: string;
+  readonly bindings: readonly string[];
+}
+
+/**
+ * The most custom actions a player may add.
+ *
+ * Not arbitrary: a key bound to several actions presses the extra ones through a private key per
+ * action, F13 upwards. The seven built-ins take F13-F19, and the engines map up to F24 -- which
+ * leaves five.
+ */
+export const MAX_CUSTOM_CONTROLS = 5;
 
 /**
  * Every action on the key the game already reads: the identity mapping.
@@ -263,6 +287,9 @@ const CONTROL_KEY_RE = /^[A-Za-z][A-Za-z0-9]{0,31}$/;
  * `MAX_CONTROL_BINDINGS`, a duplicate, a value that is not a list -- makes the whole thing `null`
  * rather than being quietly repaired: a half-understood set of controls is worse than the defaults,
  * because the player cannot see which half was dropped.
+ *
+ * `custom` is held to the same rules, plus at most `MAX_CUSTOM_CONTROLS` and no game key that a
+ * built-in action or another custom one already names.
  */
 export function parseControls(value: unknown): ModControls | null {
   if (typeof value !== "object" || value === null || Array.isArray(value)) return null;
@@ -271,28 +298,55 @@ export function parseControls(value: unknown): ModControls | null {
   // Nothing outside the action list. A stray key is a different format, or a client that has
   // something to say this one has no slot for -- either way, not controls this build understands.
   for (const key of Object.keys(source)) {
-    if (!(CONTROL_ACTIONS as readonly string[]).includes(key)) return null;
+    if (key !== "custom" && !(CONTROL_ACTIONS as readonly string[]).includes(key)) return null;
   }
 
-  const controls: Record<ControlAction, readonly string[]> = {} as Record<
-    ControlAction,
-    readonly string[]
-  >;
+  const controls: Record<ControlAction, readonly string[]> & { custom?: CustomControl[] } =
+    {} as Record<ControlAction, readonly string[]>;
   for (const action of CONTROL_ACTIONS) {
     const bound = source[action];
     if (bound === undefined) {
       controls[action] = [CANONICAL_CONTROL_KEYS[action]];
       continue;
     }
-    if (!Array.isArray(bound) || bound.length > MAX_CONTROL_BINDINGS) return null;
-    if (bound.some((code) => typeof code !== "string" || !CONTROL_KEY_RE.test(code))) return null;
-    if (new Set(bound as string[]).size !== bound.length) return null;
-    controls[action] = [...(bound as string[])];
+    const parsed = parseBindings(bound);
+    if (!parsed) return null;
+    controls[action] = parsed;
+  }
+
+  // Left absent rather than defaulted to `[]`: absent is what a writer that predates the field sends,
+  // and a store merging a save into what it holds needs to tell that from "the player removed them".
+  if (source.custom !== undefined) {
+    const custom = source.custom;
+    if (!Array.isArray(custom) || custom.length > MAX_CUSTOM_CONTROLS) return null;
+    const taken = new Set(Object.values(CANONICAL_CONTROL_KEYS));
+    controls.custom = [];
+    for (const entry of custom as unknown[]) {
+      if (typeof entry !== "object" || entry === null || Array.isArray(entry)) return null;
+      const { key, bindings, ...rest } = entry as Record<string, unknown>;
+      if (Object.keys(rest).length > 0) return null;
+      // A key the game reads, so a keyboard key -- and one no other action already names.
+      if (typeof key !== "string" || !CONTROL_KEY_RE.test(key) || isPadBinding(key)) return null;
+      if (taken.has(key)) return null;
+      taken.add(key);
+      const parsed = parseBindings(bindings);
+      if (!parsed) return null;
+      controls.custom.push({ key, bindings: parsed });
+    }
   }
   return controls;
 }
 
+/** One action's binding list, copied, or null when it is not one. */
+function parseBindings(bound: unknown): string[] | null {
+  if (!Array.isArray(bound) || bound.length > MAX_CONTROL_BINDINGS) return null;
+  if (bound.some((code) => typeof code !== "string" || !CONTROL_KEY_RE.test(code))) return null;
+  if (new Set(bound as string[]).size !== bound.length) return null;
+  return [...(bound as string[])];
+}
+
 export function controlsAreDefault(controls: ModControls): boolean {
+  if (controls.custom?.length) return false;
   return CONTROL_ACTIONS.every((action) => {
     const bound = controls[action];
     return bound.length === 1 && bound[0] === CANONICAL_CONTROL_KEYS[action];
